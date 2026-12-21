@@ -120,11 +120,13 @@ test('CLI validates, verifies unsigned zip, and stages signed XPI + updates.json
     );
     assert.throws(() => cli('publish', { RELEASE_TAG: tag, PREVIOUS_TAG: '' }));
 
-    // Add a fixture signature file and simulate web-ext sign writing .amo-upload-uuid in extension/.
+    // Add a fixture signature file, simulate web-ext sign writing .amo-upload-uuid in extension/,
+    // and simulate AMO re-serializing manifest.json whitespace during signing.
     fs.writeFileSync(path.join(cwd, 'extension/.amo-upload-uuid'), 'fixture-uuid\n');
+    fs.writeFileSync(path.join(cwd, 'manifest.json'), JSON.stringify(manifest));
     fs.mkdirSync(path.join(cwd, 'META-INF'));
     fs.writeFileSync(path.join(cwd, 'META-INF/mozilla.rsa'), 'test fixture only');
-    exec('zip', ['-q', 'web-ext-artifacts/signed.xpi', 'META-INF/mozilla.rsa']);
+    exec('zip', ['-q', 'web-ext-artifacts/signed.xpi', 'manifest.json', 'META-INF/mozilla.rsa']);
 
     cli('publish', { RELEASE_TAG: tag, PREVIOUS_TAG: '' });
 

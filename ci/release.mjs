@@ -136,7 +136,16 @@ export function verifyArchive(archivePath, sourceDir = 'extension', { signed = f
   for (const rel of expectedFiles) {
     const actual = readArchiveFile(archivePath, rel);
     const expected = fs.readFileSync(path.join(sourceDir, rel));
-    assert(actual.equals(expected), `Archive entry differs from source: ${rel}`);
+    if (signed && rel === 'manifest.json') {
+      // Mozilla AMO may re-serialize manifest.json whitespace during signing.
+      assert.deepEqual(
+        JSON.parse(actual.toString('utf8')),
+        JSON.parse(expected.toString('utf8')),
+        'Signed archive manifest.json differs from source'
+      );
+    } else {
+      assert(actual.equals(expected), `Archive entry differs from source: ${rel}`);
+    }
   }
 
   const archivedManifest = JSON.parse(readArchiveFile(archivePath, 'manifest.json').toString('utf8'));
