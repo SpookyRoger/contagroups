@@ -1,6 +1,7 @@
 # Generated extension packages and build output
 *.xpi
 *.zip
+dist/
 web-ext-artifacts/
 node_modules/
 __pycache__/

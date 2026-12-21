@@ -1,0 +1,7 @@
+{
+  "private": true,
+  "name": "contagroups-release",
+  "devDependencies": {
+    "web-ext": "10.10.0"
+  }
+}

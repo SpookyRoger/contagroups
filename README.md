@@ -4,11 +4,17 @@ Contagroups automatically organises Firefox tabs into native tab groups by conta
 
 ## Installation and updates
 
-**The first Mozilla-signed release is pending.** This repository currently contains the source code. Automatic updates are not configured yet.
+Download the latest Mozilla-signed release from [GitHub Releases](https://github.com/SpookyRoger/contagroups/releases) or directly via the permanent installation link:
 
-The planned distribution channel is [GitHub Releases](https://github.com/SpookyRoger/contagroups/releases). Once the first signed release is available, download `contagroups.xpi` and install it in Firefox through **Add-ons and themes → ⚙ → Install Add-on From File…**. The extension requires Firefox 153 or later.
+- [contagroups.xpi (latest)](https://github.com/SpookyRoger/contagroups/releases/latest/download/contagroups.xpi)
 
-The release plan is to use GitHub Actions to test and package each version, submit it to Mozilla for unlisted signing, and publish the signed XPI and update manifest. With that feed in place and automatic updates enabled, Firefox will install subsequent versions automatically.
+Install it in Firefox through **Add-ons and themes → ⚙ → Install Add-on From File…**. The extension requires Firefox 153 or later.
+
+Contagroups uses Firefox’s native automatic update mechanism. The manifest points to the permanent update feed:
+
+- `https://github.com/SpookyRoger/contagroups/releases/latest/download/updates.json`
+
+Each update entry references a version-specific signed XPI asset and its SHA-256 hash. With automatic add-on updates enabled in Firefox, subsequent signed releases install automatically without any custom update checker or telemetry.
 
 ## Using Contagroups
 
@@ -50,4 +56,25 @@ To undo, remove just the added CSS and restart. This is a profile customisation 
 
 ## Tests
 
-Run `node --test test/drag.mjs` for the simulated checks. Run `python3 test/restart.py` from the repository root for the two-launch Firefox ESR test. It uses an isolated profile.
+Run `node --test test/drag.mjs` for the simulated extension checks and `node --test ci/test.mjs` for the release tooling checks. Run `python3 test/restart.py` from the repository root for the two-launch Firefox ESR test. It uses an isolated profile.
+
+## Releasing
+
+Pushes to `main` run the test suite, validate `extension/manifest.json`, lint the extension with Mozilla’s self-hosted linter (`web-ext lint --self-hosted`), and build and verify the unsigned package. Ordinary commits to `main` are never submitted to Mozilla.
+
+To publish a new signed release:
+
+1. Update `version` in `extension/manifest.json`, commit your changes, and push to `main`:
+   ```bash
+   git push origin main
+   ```
+2. Wait for the `Firefox` GitHub Actions workflow on `main` to pass.
+3. Create and push a matching `vX.Y.Z` tag:
+   ```bash
+   git tag v0.3.2
+   git push origin v0.3.2
+   ```
+
+The tag workflow verifies that the tag matches `extension/manifest.json` and increases over the previous release, submits `extension/` to Mozilla for unlisted signing, verifies the signed XPI against the source tree, calculates its SHA-256 hash, generates `updates.json`, publishes both `contagroups.xpi` and `updates.json` to a GitHub Release, and verifies anonymous public downloads of both assets.
+
+Keep `browser_specific_settings.gecko.id` unchanged across releases, never force-push release tags, and never overwrite previously published releases.

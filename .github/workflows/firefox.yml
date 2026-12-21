@@ -1,0 +1,81 @@
+name: Firefox
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Test, lint, and verify unsigned package
+        run: |
+          npm ci --prefix ci --ignore-scripts --no-audit
+          node --test test/drag.mjs
+          node --test ci/test.mjs
+          node ci/release.mjs validate
+          ci/node_modules/.bin/web-ext lint --self-hosted --source-dir extension
+          ci/node_modules/.bin/web-ext build --source-dir extension --artifacts-dir web-ext-artifacts --overwrite-dest
+          node ci/release.mjs verify-unsigned
+
+  release:
+    needs: test
+    if: startsWith(github.ref, 'refs/tags/v') && github.repository == 'SpookyRoger/contagroups'
+    concurrency: contagroups-releases
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      RELEASE_TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Check release version and lint extension
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          previous=$(gh release list --limit 100 --exclude-drafts --exclude-pre-releases --json tagName,isLatest --jq '.[] | select(.isLatest) | .tagName')
+          PREVIOUS_TAG="$previous" node ci/release.mjs check-tag
+          npm ci --prefix ci --ignore-scripts --no-audit
+          ci/node_modules/.bin/web-ext lint --self-hosted --source-dir extension
+      - name: Request unlisted Mozilla signing
+        env:
+          WEB_EXT_API_KEY: ${{ secrets.AMO_JWT_ISSUER }}
+          WEB_EXT_API_SECRET: ${{ secrets.AMO_JWT_SECRET }}
+        run: |
+          test -n "$WEB_EXT_API_KEY" && test -n "$WEB_EXT_API_SECRET" || { echo "Missing AMO signing credentials"; exit 1; }
+          ci/node_modules/.bin/web-ext sign \
+            --channel unlisted \
+            --no-input \
+            --timeout 900000 \
+            --source-dir extension \
+            --artifacts-dir web-ext-artifacts
+      - name: Verify signed XPI and stage release assets
+        run: node ci/release.mjs publish
+      - name: Publish both assets in one release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$RELEASE_TAG" dist/site/contagroups.xpi dist/site/updates.json --verify-tag --latest --title "Contagroups $RELEASE_TAG" --generate-notes
+      - name: Verify public downloads without authentication
+        run: |
+          base="https://github.com/$GITHUB_REPOSITORY/releases"
+          curl --retry 5 --retry-all-errors -fsSL "$base/latest/download/updates.json" -o dist/live.json
+          cmp dist/live.json dist/site/updates.json
+          url=$(jq -er '.addons["tab-pasture@local.invalid"].updates[0].update_link' dist/live.json)
+          curl --retry 5 --retry-all-errors -fsSL "$url" -o dist/live.xpi
+          cmp dist/live.xpi dist/site/contagroups.xpi
+          curl --retry 5 --retry-all-errors -fsSL "$base/latest/download/contagroups.xpi" -o dist/live-latest.xpi
+          cmp dist/live-latest.xpi dist/site/contagroups.xpi
