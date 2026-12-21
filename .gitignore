@@ -3,6 +3,7 @@
 *.zip
 dist/
 web-ext-artifacts/
+.amo-upload-uuid
 node_modules/
 __pycache__/
 

@@ -120,7 +120,8 @@ test('CLI validates, verifies unsigned zip, and stages signed XPI + updates.json
     );
     assert.throws(() => cli('publish', { RELEASE_TAG: tag, PREVIOUS_TAG: '' }));
 
-    // Add a fixture signature file and verify publish stages contagroups.xpi and updates.json.
+    // Add a fixture signature file and simulate web-ext sign writing .amo-upload-uuid in extension/.
+    fs.writeFileSync(path.join(cwd, 'extension/.amo-upload-uuid'), 'fixture-uuid\n');
     fs.mkdirSync(path.join(cwd, 'META-INF'));
     fs.writeFileSync(path.join(cwd, 'META-INF/mozilla.rsa'), 'test fixture only');
     exec('zip', ['-q', 'web-ext-artifacts/signed.xpi', 'META-INF/mozilla.rsa']);

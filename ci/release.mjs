@@ -74,10 +74,13 @@ export function releaseConfig(manifest, tag, previousTag) {
   return { manifest, version, filename: ASSET_NAME, update };
 }
 
-export function listSourceFiles(sourceDir = 'extension') {
+const AMO_TEMP_FILES = new Set(['.amo-upload-uuid', '.web-extension-id']);
+
+export function listSourceFiles(sourceDir = 'extension', { ignoreAmoMetadata = false } = {}) {
   const files = [];
   function walk(dir, prefix) {
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (ignoreAmoMetadata && !prefix && AMO_TEMP_FILES.has(entry.name)) continue;
       assert(!entry.name.startsWith('.'), `Unexpected dotfile in ${sourceDir}: ${prefix}${entry.name}`);
       const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
       const full = path.join(dir, entry.name);
@@ -127,7 +130,7 @@ export function verifyArchive(archivePath, sourceDir = 'extension', { signed = f
     assert.equal(metaEntries.length, 0, `Unexpected META-INF entries in unsigned archive: ${metaEntries.join(', ')}`);
   }
 
-  const expectedFiles = listSourceFiles(sourceDir);
+  const expectedFiles = listSourceFiles(sourceDir, { ignoreAmoMetadata: signed });
   assert.deepEqual(contentEntries, expectedFiles, 'Archive contents do not match extension source directory');
 
   for (const rel of expectedFiles) {
