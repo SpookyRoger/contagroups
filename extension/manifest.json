@@ -1,0 +1,16 @@
+{
+  "manifest_version": 3,
+  "name": "Contagroups",
+  "version": "0.3.1",
+  "description": "Group Firefox container tabs and drag a fresh new tab into a container group.",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "tab-pasture@local.invalid",
+      "strict_min_version": "153.0",
+      "data_collection_permissions": { "required": ["none"] }
+    }
+  },
+  "incognito": "not_allowed",
+  "permissions": ["tabs", "tabGroups", "cookies", "contextualIdentities", "storage", "sessions"],
+  "background": { "scripts": ["background.js"] }
+}

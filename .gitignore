@@ -1,0 +1,15 @@
+# Generated extension packages and build output
+*.xpi
+*.zip
+web-ext-artifacts/
+node_modules/
+__pycache__/
+
+# Local configuration and credentials
+.env
+.env.*
+*.pem
+*.key
+.aws/
+.agents/
+.codex/
