@@ -78,3 +78,7 @@ To publish a new signed release:
 The tag workflow verifies that the tag matches `extension/manifest.json` and increases over the previous release, submits `extension/` to Mozilla for unlisted signing, verifies the signed XPI against the source tree, calculates its SHA-256 hash, generates `updates.json`, publishes both `contagroups.xpi` and `updates.json` to a GitHub Release, and verifies anonymous public downloads of both assets.
 
 Keep `browser_specific_settings.gecko.id` unchanged across releases, never force-push release tags, and never overwrite previously published releases.
+
+## Licence
+
+Contagroups is available under the [MIT License](LICENSE).
