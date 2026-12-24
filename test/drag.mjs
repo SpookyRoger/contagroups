@@ -71,6 +71,115 @@ test("failure preserves the original outside Work", async () => {
   assert.equal(h.tabs.get(1).groupId, -1);
 });
 
+// Fire the real listeners. Any fixed startup delay counts as already over.
+function restoreHarness() {
+  const listeners = {}, tabs = new Map(), groups = new Map(), marks = new Map(), cache = {};
+  const capture = name => ({ addListener(fn) { listeners[name] = fn; } });
+  const browser = {
+    runtime: { onInstalled: capture("installed"), onStartup: capture("startup") },
+    storage: { session: {
+      get: async k => k in cache ? { [k]: cache[k] } : {},
+      set: async obj => { Object.assign(cache, obj); }
+    } },
+    sessions: {
+      getTabValue: async id => marks.get(id),
+      async setTabValue(id, key, store) { marks.set(id, store); },
+      async removeTabValue(id) { marks.delete(id); }
+    },
+    windows: { get: async () => ({ type: "normal" }) },
+    contextualIdentities: { onUpdated: capture("container"),
+      get: async store => ({ cookieStoreId: store, name: "Work", color: "blue" }),
+      query: async () => [{ cookieStoreId: "work", name: "Work", color: "blue" }] },
+    tabGroups: { onRemoved: capture("groupRemoved"),
+      get: async id => ({ ...groups.get(id) }),
+      query: async ({ windowId }) => [...groups.values()]
+        .filter(g => windowId === undefined || g.windowId === windowId).map(g => ({ ...g })),
+      async update(id, props) { Object.assign(groups.get(id), props); } },
+    tabs: { onCreated: capture("created"), onUpdated: capture("updated"), onAttached: capture("attached"),
+      get: async id => ({ ...tabs.get(id) }),
+      query: async ({ groupId }) => [...tabs.values()]
+        .filter(t => groupId === undefined || t.groupId === groupId).map(t => ({ ...t })),
+      async group({ groupId, tabIds, createProperties }) {
+        if (groupId === undefined) {
+          groupId = 100 + groups.size;
+          groups.set(groupId, { id: groupId, title: "", ...createProperties });
+        }
+        for (const id of tabIds) {
+          tabs.get(id).groupId = groupId;
+          listeners.updated(id, { groupId });
+        }
+        return groupId;
+      } }
+  };
+  const context = vm.createContext({ browser, console: { warn() {} }, setTimeout: fn => fn() });
+  vm.runInContext(source, context);
+  const h = {
+    tabs, groups, marks, group: browser.tabs.group,
+    owner: id => context.owner(id),
+    async settle() {
+      let last;
+      while (last !== (last = vm.runInContext("queue", context))) await last;
+    },
+    async start() { listeners.startup(); await h.settle(); },
+    open(id, windowId, groupId = -1, cookieStoreId = "work") {
+      tabs.set(id, { id, windowId, groupId, cookieStoreId });
+      listeners.created({ ...tabs.get(id) });
+      if (groupId >= 0) listeners.updated(id, { groupId });
+    },
+    // Firefox restores the tags together with the tabs.
+    restore(group, members) {
+      groups.set(group.id, group);
+      for (const [id, , mark] of members) if (mark) marks.set(id, mark);
+      for (const [id, store] of members) h.open(id, group.windowId, group.id, store);
+    }
+  };
+  return h;
+}
+
+test("a group restored long after startup stays managed under any title", async () => {
+  const h = restoreHarness();
+  await h.start();
+  h.restore({ id: 7, windowId: 3, title: "Renamed" }, [[1, "work", "work"], [2, "work", "work"]]);
+  await h.settle();
+  assert.deepEqual([...h.marks], [[1, "work"], [2, "work"]]);
+  assert.equal(await h.owner(7), "work");
+  h.open(3, 3);
+  await h.settle();
+  assert.equal(h.tabs.get(3).groupId, 7);
+  assert.equal(h.groups.size, 1);
+});
+
+test("a loose tab restored before its late group does not start a second one", async () => {
+  const h = restoreHarness();
+  await h.start();
+  h.open(1, 3);
+  h.restore({ id: 7, windowId: 3, title: "Renamed" }, [[2, "work", "work"]]);
+  await h.settle();
+  assert.equal(h.tabs.get(1).groupId, 7);
+  assert.equal(h.groups.size, 1);
+});
+
+test("a late mixed group keeps its tags but is left alone", async () => {
+  const h = restoreHarness();
+  await h.start();
+  h.restore({ id: 7, windowId: 3, title: "Renamed" }, [[1, "work", "work"], [2, "personal"]]);
+  await h.settle();
+  assert.deepEqual([...h.marks], [[1, "work"]]);
+  assert.equal(await h.owner(7), undefined);
+});
+
+test("moving a late restored tab to a manual group still drops its tag", async () => {
+  const h = restoreHarness();
+  await h.start();
+  h.restore({ id: 7, windowId: 3, title: "Renamed" }, [[1, "work", "work"], [2, "work", "work"]]);
+  await h.settle();
+  const own = await h.group({ tabIds: [1], createProperties: { windowId: 3 } });
+  await h.settle();
+  assert.deepEqual([...h.marks], [[2, "work"]]);
+  assert.equal(await h.owner(own), undefined);
+  assert.equal(await h.owner(7), "work");
+});
+
 test("ignore manual groups, private windows, pinned tabs and correct containers", async () => {
   for (const h of [setup({}, { manual: true }), setup({ incognito: true }),
     setup({ pinned: true }), setup({ cookieStoreId: "work" })]) {

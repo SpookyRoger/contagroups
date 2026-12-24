@@ -31,6 +31,21 @@ async function recover(group) {
   await browser.storage.session.set({ [key(group.id)]: store });
 }
 
+// Firefox can restore a window long after startup, for example when the user
+// restores the previous session by hand. A tab that already carries its tag when
+// it is created was restored in its group. A later move by the user changes the group.
+const restoredKey = id => "restored-" + id;
+async function noteRestored(id) {
+  const tab = await browser.tabs.get(id).catch(() => null);
+  if (!tab || tab.incognito || tab.groupId < 0 ||
+      await browser.sessions.getTabValue(id, MARK) !== tab.cookieStoreId) return;
+  await browser.storage.session.set({ [restoredKey(id)]: tab.groupId });
+}
+async function restoredIn(id, groupId) {
+  const k = restoredKey(id);
+  return (await browser.storage.session.get(k))[k] === groupId;
+}
+
 async function matchingMembers(group, store) {
   const members = await browser.tabs.query({ windowId: group.windowId, groupId: group.id });
   if (members.length && members.every(t => !t.incognito && !t.pinned && t.cookieStoreId === store)) {
@@ -46,6 +61,8 @@ async function destination(windowId, container) {
   const managed = [], matches = [];
   for (const group of groups) {
     if (group.incognito) continue;
+    // Its own restore events might still be waiting in the queue.
+    await recover(group).catch(() => {});
     const target = await owner(group.id);
     if (target === store) managed.push(group);
     if (!target && group.title === container.name && await matchingMembers(group, store)) {
@@ -87,7 +104,9 @@ async function organise(id, droppedGroup) {
   if (groupId >= 0) {
     const target = await owner(groupId);
     if (!target) {
-      if (store !== DEFAULT) await browser.sessions.removeTabValue(id, MARK);
+      if (store === DEFAULT) return;
+      if (await restoredIn(id, groupId)) await recover(await browser.tabGroups.get(groupId));
+      else await browser.sessions.removeTabValue(id, MARK);
       return;
     }
     if (target === store) {
@@ -144,10 +163,12 @@ async function replaceBlank(original, store) {
 }
 
 browser.tabs.onCreated.addListener(t => {
-  if (!restoring && t.cookieStoreId !== DEFAULT) run(() => organise(t.id));
+  if (t.cookieStoreId !== DEFAULT) run(async () => {
+    await noteRestored(t.id);
+    await organise(t.id);
+  });
 });
 browser.tabs.onUpdated.addListener((id, change) => {
-  if (restoring) return;
   if (change.groupId >= 0) run(() => organise(id, change.groupId));
   else if (change.groupId === -1) run(async () => {
     const tab = await browser.tabs.get(id).catch(() => null);
@@ -177,13 +198,8 @@ async function scan() {
     if (tab.cookieStoreId !== DEFAULT && tab.groupId < 0) run(() => organise(tab.id));
   }
 }
-// Let session restore finish before interpreting Firefox's group events as drops.
-let restoring = false;
-function startup() {
-  restoring = true;
-  setTimeout(() => run(async () => {
-    try { await scan(); } finally { restoring = false; }
-  }), 1200);
-}
+// Tabs restored after this scan are recovered from their own events, which wait
+// in the queue until it finishes.
+const startup = () => run(scan);
 browser.runtime.onInstalled.addListener(startup);
 browser.runtime.onStartup.addListener(startup);
