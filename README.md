@@ -38,13 +38,13 @@ The tabs permission checks the current URL for about:newtab. Cookies and context
 
 ## Optional Firefox sidebar styling
 
-![Expanded vertical tabs in Firefox ESR with sample titles](sidebar/preview.png) ![Collapsed Work group above expanded Personal group](sidebar/collapsed.png)
+<img src="sidebar/preview.png" width="244" alt="Work and Personal groups as tinted cards in Firefox 162 with sample titles"> <img src="sidebar/collapsed.png" width="244" alt="Collapsed Work card above the expanded Personal card">
 
 Pinned tabs keep their native appearance with larger tiles and 24 px icons in the expanded vertical sidebar.
 
 ![Pinned tabs before and after](sidebar/pinned.png)
 
-The frame and label use the group colour. Each dot uses the tab's actual container colour. Ordinary tabs have no dot. Collapsed groups keep a thin outline and centred title. Firefox still shows the active tab and hidden tab count when applicable. This applies to all groups in the expanded vertical sidebar, even when Contagroups is disabled. The icon-only sidebar, horizontal tabs and forced colours keep Firefox’s styling.
+Each group is a card tinted with the group colour, and its name uses the same colour. The arrow shows whether the group is open or collapsed. The tint is hidden while tabs are being dragged. Each dot uses the tab's actual container colour. Ordinary tabs have no dot. Firefox still shows the active tab and hidden tab count when applicable. This applies to all groups in the expanded vertical sidebar, even when Contagroups is disabled. The icon-only sidebar, horizontal tabs and forced colours keep Firefox’s styling.
 
 1. In Firefox open `about:support` and open the **Profile Directory**.
 2. Create a folder named `chrome` there if needed. Copy [userChrome.css](sidebar/userChrome.css) into it. If you already have a `userChrome.css`, append the stylesheet contents to it to preserve your customisations.
