@@ -64,6 +64,20 @@ driver = """
     result.merged = (await groups()).length === 1 && members.length === 4 &&
       members.some(t => t.id === next.id) && await owner(id) === store &&
       await browser.sessions.getTabValue(native.id,MARK) === store;
+    // A container change reaches managed groups in every window, but not others.
+    const other = await browser.windows.create({url:'about:blank'});
+    const far = await browser.tabs.create({windowId:other.id,cookieStoreId:store,url:'about:blank'});
+    await wait(500);
+    const managed = (await browser.tabs.get(far.id)).groupId;
+    const plain = await browser.tabs.create({windowId:other.id,url:'about:blank'});
+    const unowned = await browser.tabs.group({tabIds:[plain.id],createProperties:{windowId:other.id}});
+    await browser.tabGroups.update(unowned, {title:name,color:'red'});
+    await browser.contextualIdentities.update(store, {name:'Renamed',color:'turquoise'});
+    await wait(500);
+    const look = async g => { const {title,color} = await browser.tabGroups.get(g); return [title,color]; };
+    result.followed = [(await look(id))[0], await look(managed), await look(unowned)];
+    result.name = name;
+    await browser.windows.remove(other.id);
   }
   return JSON.stringify(result);
 })().catch(e => String(e)).then(text => browser.tabs.create({url:browser.runtime.getURL('result.html')+'#'+encodeURIComponent(text)}));
@@ -83,15 +97,25 @@ with tempfile.TemporaryDirectory() as root:
             time.sleep(1)
             call('Addon:Install',path=str(xpi),temporary=True)
             time.sleep(5)
-            handles = call('WebDriver:GetWindowHandles')
-            call('WebDriver:SwitchToWindow',handle=handles[-1])
-            title = call('WebDriver:GetTitle')['value']
+            # The result tab opens when the driver finishes, in whichever window is current.
+            title = ''
+            deadline = time.time()+15
+            while not title and time.time() < deadline:
+                for handle in call('WebDriver:GetWindowHandles'):
+                    try:
+                        call('WebDriver:SwitchToWindow',handle=handle)
+                        if call('WebDriver:GetCurrentURL')['value'].startswith('moz-extension:'):
+                            title = call('WebDriver:GetTitle')['value']
+                    except RuntimeError:
+                        pass  # A test window closed in between.
+                if not title: time.sleep(.5)
             print(cycle,title,flush=True)
             r = json.loads(title)
             assert r['after']==1 and r['group']>=0 and r['owner']==r['store']
             if cycle:
                 assert r['before']==1 and r['old']==[r['group']] and r['marked']==[r['store']]
                 assert r['merged']
+                assert r['followed']==['Renamed',['Renamed','cyan'],[r['name'],'red']]
         finally:
             try:
                 call('Marionette:Quit',flags=['eAttemptQuit'])
