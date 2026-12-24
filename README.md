@@ -32,7 +32,7 @@ When you rename or recolour a container, its managed groups in every window foll
 
 ## Restart recovery
 
-Enable **Open previous windows and tabs** in Firefox Settings → General. Firefox saves and reopens the actual tabs and groups. Contagroups tags managed tabs with their container ID in Firefox session data. On startup it checks the restored members and resumes managing groups whose members all carry the matching tag. The group title and old numeric ID are irrelevant. Unmarked groups are eligible for the name and container matching described above. Mixed groups are left alone. A cleared session or closed group cannot be reconstructed from the tags.
+Enable **Open previous windows and tabs** in Firefox Settings → General. Firefox saves and reopens the actual tabs and groups. Contagroups tags managed tabs with their container ID in Firefox session data. On startup it checks the restored members and resumes managing groups whose members all carry the matching tag. Windows that Firefox restores later, for example with **Restore Previous Session** or **Reopen Closed Window**, are recovered the same way as they appear. The group title and old numeric ID are irrelevant. Unmarked groups are eligible for the name and container matching described above. Mixed groups are left alone. A cleared session or closed group cannot be reconstructed from the tags.
 
 ## Limits
 
