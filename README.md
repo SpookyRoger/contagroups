@@ -69,12 +69,16 @@ To publish a new signed release:
    git push origin main
    ```
 2. Wait for the `Firefox` GitHub Actions workflow on `main` to pass.
-3. Create and push a matching `vX.Y.Z` tag:
+3. Create and push a matching tag, replacing `X.Y.Z` with the new version from `extension/manifest.json`. Use a version that has never been tagged, even if its release failed:
    ```bash
-   git tag v0.3.2
-   git push origin v0.3.2
+   git tag vX.Y.Z
+   git push origin vX.Y.Z
    ```
 
 The tag workflow verifies that the tag matches `extension/manifest.json` and increases over the previous release, submits `extension/` to Mozilla for unlisted signing, verifies the signed XPI against the source tree, calculates its SHA-256 hash, generates `updates.json`, publishes both `contagroups.xpi` and `updates.json` to a GitHub Release, and verifies anonymous public downloads of both assets.
 
 Keep `browser_specific_settings.gecko.id` unchanged across releases, never force-push release tags, and never overwrite previously published releases.
+
+## Licence
+
+Contagroups is available under the [MIT License](LICENSE).
