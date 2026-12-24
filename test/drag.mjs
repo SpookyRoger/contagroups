@@ -13,6 +13,7 @@ function setup(overrides = {}, options = {}) {
     sessions: { async setTabValue() {}, async removeTabValue() {} },
     storage: { session: { get: async () => options.manual ? {} : { "group-8": "work" } } },
     windows: { get: async () => ({ type: "normal" }) },
+    contextualIdentities: { onUpdated: event },
     runtime: { onInstalled: event, onStartup: event },
     tabGroups: { onRemoved: event },
     tabs: {
@@ -92,7 +93,7 @@ test("recover a changed ID only for a fully marked single-store group", async ()
     const browser = {
       runtime: { onStartup: event, onInstalled: event },
       tabGroups: { onRemoved: event },
-      contextualIdentities: { async get() {} },
+      contextualIdentities: { onUpdated: event, async get() {} },
       storage: { session: { get: async () => cache, set: async obj => Object.assign(cache,obj) } },
       sessions: { getTabValue: async id => marks[id] },
       tabs: { onCreated: event, onUpdated: event, onAttached: event,
@@ -118,6 +119,7 @@ test("reuse only a unique same-window group with matching name and container", a
     const cache = {}, marks = [];
     const browser = {
       runtime: { onInstalled: event, onStartup: event },
+      contextualIdentities: { onUpdated: event },
       storage: { session: { get: async () => cache, set: async obj => Object.assign(cache, obj) } },
       sessions: { async setTabValue(id, key, store) { marks.push([id, store]); } },
       tabGroups: { onRemoved: event, async query({ windowId }) {
@@ -136,4 +138,132 @@ test("reuse only a unique same-window group with matching name and container", a
     assert.deepEqual(marks, expected ? stores[expected-1].map((s, i) => [i, s]) : []);
     assert.deepEqual(cache, expected ? { ["group-" + expected]: "work" } : {});
   }
+});
+
+// Real listeners, containers and groups, so changes arrive as Firefox sends them.
+function containerHarness({ groups = [], owners = {}, containers }) {
+  const event = { addListener() {} };
+  const listeners = {}, updates = [], failing = new Set();
+  const capture = name => ({ addListener(fn) { listeners[name] = fn; } });
+  const cache = Object.fromEntries(Object.entries(owners).map(([id, s]) => ["group-" + id, s]));
+  const identities = new Map(containers.map(c => [c.cookieStoreId, c]));
+  const tabs = new Map();
+  const browser = {
+    runtime: { onInstalled: event, onStartup: event },
+    storage: { session: {
+      get: async k => k in cache ? { [k]: cache[k] } : {},
+      set: async obj => { Object.assign(cache, obj); }
+    } },
+    sessions: { async setTabValue() {}, async getTabValue() {} },
+    windows: { get: async () => ({ type: "normal" }) },
+    contextualIdentities: { onUpdated: capture("container"),
+      get: async store => ({ ...identities.get(store) }),
+      query: async () => [...identities.values()].map(c => ({ ...c })) },
+    tabGroups: { onRemoved: event,
+      query: async ({ windowId }) => groups
+        .filter(g => windowId === undefined || g.windowId === windowId).map(g => ({ ...g })),
+      async update(id, props) {
+        if (failing.has(id)) throw Error("closed");
+        updates.push([id, { ...props }]);
+        Object.assign(groups.find(g => g.id === id), props);
+      } },
+    tabs: { onCreated: capture("tab"), onUpdated: event, onAttached: event,
+      get: async id => ({ ...tabs.get(id) }),
+      query: async ({ groupId }) => [...tabs.values()].filter(t => t.groupId === groupId),
+      async group({ groupId, tabIds, createProperties }) {
+        if (groupId === undefined) {
+          groupId = 100 + groups.length;
+          groups.push({ id: groupId, windowId: createProperties.windowId, title: "", color: "blue" });
+        }
+        for (const id of tabIds) tabs.get(id).groupId = groupId;
+        return groupId;
+      } }
+  };
+  const context = vm.createContext({ browser, console: { warn() {} } });
+  vm.runInContext(source, context);
+  const settle = () => vm.runInContext("queue", context);
+  return {
+    groups, updates, failing, settle,
+    scan: async () => { await context.scan(); await settle(); },
+    // Firefox reports the whole container without its previous values.
+    change(store, props) {
+      Object.assign(identities.get(store), props);
+      listeners.container({ contextualIdentity: { ...identities.get(store) } });
+    },
+    open(id, cookieStoreId, windowId) {
+      tabs.set(id, { id, cookieStoreId, windowId, groupId: -1 });
+      listeners.tab({ ...tabs.get(id) });
+    }
+  };
+}
+const work = () => ({ cookieStoreId: "work", name: "Work", color: "blue", icon: "briefcase" });
+const personal = () => ({ cookieStoreId: "personal", name: "Personal", color: "red", icon: "fingerprint" });
+const group = (id, windowId, title = "Work", color = "blue") => ({ id, windowId, title, color });
+
+test("a rename or recolour reaches managed groups in every window and no others", async () => {
+  const h = containerHarness({
+    groups: [group(1, 3), group(2, 4), group(3, 4), group(4, 3, "Personal", "red")],
+    owners: { 1: "work", 2: "work", 4: "personal" }, containers: [work(), personal()]
+  });
+  await h.scan();
+  h.change("work", { name: "Job" });
+  await h.settle();
+  assert.deepEqual(h.updates, [[1, { title: "Job" }], [2, { title: "Job" }]]);
+  h.change("work", { color: "turquoise" });
+  h.change("work", { color: "toolbar" });
+  h.change("work", { name: "Office", color: "green" });
+  await h.settle();
+  assert.deepEqual(h.groups, [group(1, 3, "Office", "green"), group(2, 4, "Office", "green"),
+    group(3, 4), group(4, 3, "Personal", "red")]);
+});
+
+test("container changes keep customised titles and colours", async () => {
+  const h = containerHarness({
+    groups: [group(1, 3, "Projects"), group(2, 4, "Work", "pink")],
+    owners: { 1: "work", 2: "work" }, containers: [work()]
+  });
+  await h.scan();
+  h.change("work", { name: "Job", color: "green" });
+  await h.settle();
+  assert.deepEqual(h.groups, [group(1, 3, "Projects", "green"), group(2, 4, "Job", "pink")]);
+});
+
+test("an icon change updates no groups", async () => {
+  const h = containerHarness({ groups: [group(1, 3)], owners: { 1: "work" }, containers: [work()] });
+  await h.scan();
+  h.change("work", { icon: "gift" });
+  await h.settle();
+  assert.deepEqual(h.updates, []);
+});
+
+test("one failing group does not stop the others", async () => {
+  const h = containerHarness({
+    groups: [group(1, 3), group(2, 4)], owners: { 1: "work", 2: "work" }, containers: [work()]
+  });
+  await h.scan();
+  h.failing.add(1);
+  h.change("work", { name: "Job" });
+  await h.settle();
+  assert.deepEqual(h.updates, [[2, { title: "Job" }]]);
+});
+
+test("a group created after startup follows its container", async () => {
+  const h = containerHarness({ containers: [work()] });
+  h.open(1, "work", 3);
+  await h.settle();
+  h.change("work", { name: "Job", color: "turquoise" });
+  // This tab is handled after the rename but may already see the new name.
+  h.open(2, "work", 4);
+  await h.settle();
+  assert.deepEqual(h.groups.map(g => [g.windowId, g.title, g.color]),
+    [[3, "Job", "cyan"], [4, "Job", "cyan"]]);
+});
+
+test("a tab organised just before the change event does not hide the change", async () => {
+  const h = containerHarness({ groups: [group(1, 3)], owners: { 1: "work" }, containers: [work()] });
+  await h.scan();
+  h.open(1, "work", 4);
+  h.change("work", { name: "Job" });
+  await h.settle();
+  assert.deepEqual(h.groups.map(g => g.title), ["Job", "Job"]);
 });
