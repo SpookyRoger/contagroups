@@ -26,6 +26,10 @@ To move a fresh default tab into a managed container group, press Ctrl+T, wait f
 
 Contagroups 0.3 reuses a single group in the same window when its title exactly matches the container name and every tab belongs to that container. It preserves the group's colour and moves tabs from a recognised same-name managed duplicate into it. If the name is taken but there is no unique compatible group and no managed destination, new tabs stay ungrouped. Rename the conflicting group to resolve this. Existing pages keep their original containers.
 
+## Renamed or recoloured containers
+
+When you rename or recolour a container, its managed groups in every window follow. A group title or colour you changed yourself, or one kept from an existing group, stays as it is. Groups that Contagroups does not manage are never changed.
+
 ## Restart recovery
 
 Enable **Open previous windows and tabs** in Firefox Settings → General. Firefox saves and reopens the actual tabs and groups. Contagroups tags managed tabs with their container ID in Firefox session data. On startup it checks the restored members and resumes managing groups whose members all carry the matching tag. The group title and old numeric ID are irrelevant. Unmarked groups are eligible for the name and container matching described above. Mixed groups are left alone. A cleared session or closed group cannot be reconstructed from the tags.

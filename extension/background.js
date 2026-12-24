@@ -15,6 +15,38 @@ async function owner(groupId) {
   return (await browser.storage.session.get(k))[k];
 }
 
+const groupColor = color => ({ turquoise: "cyan", toolbar: "grey" })[color] || color;
+
+// Container update events carry no previous values, so keep the last ones seen.
+// Existing entries only change in follow(), once groups have caught up.
+const seenKey = store => "container-" + store;
+async function remember({ cookieStoreId, name, color }) {
+  const k = seenKey(cookieStoreId);
+  if ((await browser.storage.session.get(k))[k]) return;
+  await browser.storage.session.set({ [k]: { name, color } });
+}
+
+// Carry a container's new name or colour to its managed groups in every window.
+// A title or colour that differs from the old container's was chosen by the
+// user or kept from an adopted group, so leave it alone.
+async function follow({ cookieStoreId: store, name, color }) {
+  const k = seenKey(store);
+  const old = (await browser.storage.session.get(k))[k];
+  if (old && (old.name !== name || old.color !== color)) {
+    for (const group of await browser.tabGroups.query({})) {
+      if (group.incognito || await owner(group.id) !== store) continue;
+      const change = {};
+      if (old.name !== name && group.title === old.name) change.title = name;
+      if (old.color !== color && group.color === groupColor(old.color)) change.color = groupColor(color);
+      if (!Object.keys(change).length) continue;
+      // A group might close meanwhile. Keep updating the others.
+      await browser.tabGroups.update(group.id, change)
+        .catch(() => console.warn("Could not update container group."));
+    }
+  }
+  await browser.storage.session.set({ [k]: { name, color } });
+}
+
 // Firefox restores this extension-private value with the tab. Numeric group
 // IDs are only meaningful inside the current Firefox session.
 const MARK = "managedStore";
@@ -104,6 +136,7 @@ async function organise(id, droppedGroup) {
 
   if (!store || store === DEFAULT) return;
   const container = await browser.contextualIdentities.get(store);
+  await remember(container);
   const target = await destination(windowId, container);
   const current = await browser.tabs.get(id);
   if (current.windowId !== windowId || current.groupId >= 0 || current.pinned) return;
@@ -116,8 +149,7 @@ async function organise(id, droppedGroup) {
   const created = await browser.tabs.group({ tabIds: [id], createProperties: { windowId } });
   await browser.storage.session.set({ [key(created)]: store });
   await browser.sessions.setTabValue(id, MARK, store);
-  const color = { turquoise: "cyan", toolbar: "grey" }[container.color] || container.color;
-  await browser.tabGroups.update(created, { title: container.name, color });
+  await browser.tabGroups.update(created, { title: container.name, color: groupColor(container.color) });
 }
 
 async function replaceBlank(original, store) {
@@ -156,6 +188,8 @@ browser.tabs.onUpdated.addListener((id, change) => {
 }, { properties: ["groupId"] });
 browser.tabs.onAttached.addListener(id => run(() => organise(id)));
 browser.tabGroups.onRemoved.addListener(g => run(() => browser.storage.session.remove(key(g.id))));
+browser.contextualIdentities.onUpdated.addListener(({ contextualIdentity }) =>
+  run(() => follow(contextualIdentity)));
 
 async function scan() {
   const groups = await browser.tabGroups.query({});
@@ -165,6 +199,7 @@ async function scan() {
   }
   const containers = await browser.contextualIdentities.query({});
   for (const container of containers) {
+    await remember(container);
     const windows = new Set(groups.filter(g => !g.incognito && g.title === container.name)
       .map(g => g.windowId));
     for (const windowId of windows) {
