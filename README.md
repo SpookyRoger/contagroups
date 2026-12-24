@@ -56,7 +56,7 @@ To undo, remove just the added CSS and restart. This is a profile customisation 
 
 ## Tests
 
-Run `node --test test/drag.mjs` for the simulated extension checks and `node --test ci/test.mjs` for the release tooling checks. Run `python3 test/restart.py` from the repository root for the two-launch Firefox ESR test. It uses an isolated profile.
+Run `node --test test/drag.mjs` for the simulated extension checks and `node --test ci/test.mjs` for the release tooling checks. Run `python3 test/restart.py` from the repository root for the two-launch Firefox ESR test. It uses an isolated profile and needs `firefox-esr` 153 or later on your `PATH`. GitHub Actions runs all of these on pull requests, pushes to `main` and release tags.
 
 ## Releasing
 
