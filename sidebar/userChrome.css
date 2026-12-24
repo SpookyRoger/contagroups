@@ -1,4 +1,4 @@
-/* Contagroups • Firefox ESR 153. Group frames in the expanded vertical sidebar. */
+/* Contagroups • Firefox 153 and later. Tinted group cards in the expanded vertical sidebar. */
 @-moz-document url("chrome://browser/content/browser.xhtml") {
   /* Larger pinned tiles in the expanded sidebar only. */
   #tabbrowser-tabs[orient="vertical"][expanded] > #pinned-tabs-container {
@@ -15,76 +15,87 @@
   @media (forced-colors: none) {
     #tabbrowser-tabs[orient="vertical"][expanded] tab-group {
       --contagroups-ink: light-dark(var(--tab-group-color), var(--tab-group-color-invert));
-      --contagroups-edge: color-mix(in srgb, var(--contagroups-ink) 75%, transparent);
       display: flex !important;
       flex-direction: column;
       flex: none;
-      margin: 16px 6px 6px;
-      padding-bottom: 5px;
-      border: 1px solid var(--contagroups-edge);
-      border-top: 0;
-      border-radius: 0 0 6px 6px;
+      margin: 8px 6px 0;
+      padding-bottom: 4px;
+      border-radius: 10px;
+      background: color-mix(in srgb, var(--contagroups-ink) 13%, transparent);
+
+      /* Firefox's newer design keeps the readable group colour in another variable. */
+      @media -moz-pref("browser.nova.enabled") {
+        --contagroups-ink: var(--tab-group-background-color);
+      }
+
+      &:has(> .tab-group-label-container:hover) {
+        background: color-mix(in srgb, var(--contagroups-ink) 19%, transparent);
+      }
+      &[collapsed]:not([hasactivetab]) {
+        padding-bottom: 0;
+      }
+
+      /* Tabs slide past the cards during a drag, so the fill would mark the wrong ones. */
+      #tabbrowser-tabs[movingtab] & {
+        background: transparent;
+      }
 
       & > .tab-group-label-container {
         margin: 0 !important;
-        padding: 0 !important;
-        height: 28px;
-        margin-top: -14px !important;
+        padding: 0 12px !important;
+        height: 34px;
         display: flex !important;
         flex-direction: row !important;
         align-items: center;
-        justify-content: center;
+        gap: 4px;
 
-        &::before, &::after {
+        /* Arrow: down when open, towards the name when collapsed. */
+        &::before {
           content: "" !important;
           position: static !important;
-          flex: 1;
-          height: 1px !important;
-          width: auto !important;
-          background: var(--contagroups-edge) !important;
+          flex: none;
+          width: 12px !important;
+          height: 12px !important;
+          background: var(--contagroups-ink) !important;
+          mask: url("chrome://global/skin/icons/arrow-down-12.svg") center / 12px no-repeat;
           pointer-events: none;
         }
-      }
-      &[collapsed] {
-        margin-block-start: 6px;
-        border-top: 1px solid var(--contagroups-edge);
-        border-radius: 6px;
-        padding-bottom: 0;
-
-        & > .tab-group-label-container {
-          margin-top: 0 !important;
-          height: 34px;
-
-          &::before, &::after {
-            content: none !important;
-          }
-        }
-        & .tab-group-label-hover-highlight {
-          margin-inline: 0 !important;
-          background: transparent !important;
-          box-shadow: none !important;
-        }
-        & .tab-group-label:not(.tablist-keyboard-focus, [dragover-groupTarget]) {
-          outline: none !important;
-        }
-        & .tab-group-overflow-count-container::after {
+        &::after {
           content: none !important;
         }
-        & .tab-group-overflow-count {
-          color: var(--contagroups-ink) !important;
-        }
       }
+      &[collapsed] > .tab-group-label-container::before {
+        transform: rotate(-90deg);
+      }
+      &[collapsed]:-moz-locale-dir(rtl) > .tab-group-label-container::before {
+        transform: rotate(90deg);
+      }
+
       & .tab-group-label-hover-highlight {
-        max-width: 80%;
+        flex: 1;
         min-width: 0;
+        margin-inline: 0 !important;
+        background: transparent !important;
+        box-shadow: none !important;
       }
       & .tab-group-label {
+        align-self: stretch !important;
+        max-width: none !important;
+        margin-inline: 0 !important;
         background: transparent !important;
         color: var(--contagroups-ink) !important;
-        padding-inline: 10px !important;
+        text-align: start !important;
+
+        &:not(.tablist-keyboard-focus, [dragover-groupTarget]) {
+          outline: none !important;
+        }
       }
-      & .tab-group-label:hover {
-        text-decoration: underline;
+
+      & .tab-group-overflow-count-container::after {
+        content: none !important;
+      }
+      & .tab-group-overflow-count {
+        color: var(--contagroups-ink) !important;
       }
       & > .tabbrowser-tab {
         margin-inline: 0 !important;
@@ -92,19 +103,22 @@
       & .tab-group-line {
         display: none !important;
       }
+
+      /* Container dot, inside the tab background and clear of the close button. */
       & .tabbrowser-tab[usercontextid] .tab-context-line {
         position: absolute !important;
-        inset: 50% 11px auto auto !important;
+        inset-block: 50% auto !important;
+        inset-inline: auto 18px !important;
         transform: translateY(-50%) !important;
         margin: 0 !important;
-        width: 7px !important;
-        height: 7px !important;
+        width: 6px !important;
+        height: 6px !important;
         border-radius: 50% !important;
         background: var(--identity-icon-color) !important;
         pointer-events: none;
       }
       & .tabbrowser-tab[usercontextid] .tab-content {
-        padding-inline-end: 26px !important;
+        padding-inline-end: 30px !important;
       }
     }
   }
