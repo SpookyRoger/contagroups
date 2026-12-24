@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Contagroups",
-  "version": "0.3.3",
+  "version": "0.3.4",
   "description": "Group Firefox container tabs and drag a fresh new tab into a container group.",
   "browser_specific_settings": {
     "gecko": {
